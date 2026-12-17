@@ -5,6 +5,7 @@
 - app/routes/ocr.py          : OCR・ヘルスチェック
 - app/routes/recipe.py       : レシピ提案
 - app/routes/stripe_routes.py: Stripe サブスクリプション
+- app/routes/household.py    : 夫婦世帯の共有
 - app/routes/_shared.py      : レートリミッターなど共有シングルトン
 - app/security.py            : 画像検証・レート制限・Firebase 認証
 - app/engines.py             : OCR エンジンの選択と多段フォールバック
@@ -24,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app import debug_storage
-from app.routes import admin, ocr, recipe, stripe_routes
+from app.routes import admin, household, ocr, recipe, stripe_routes
 from app.stripe_billing import startup_firebase_admin
 
 logger = logging.getLogger("uvicorn.error")
@@ -104,6 +105,7 @@ app.include_router(ocr.router,           prefix="/api")
 app.include_router(recipe.router,        prefix="/api")
 app.include_router(stripe_routes.router, prefix="/api")
 app.include_router(admin.router,         prefix="/api")
+app.include_router(household.router,     prefix="/api")
 
 # フロント配信（ローカル開発用。本番は Firebase Hosting を使う）
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

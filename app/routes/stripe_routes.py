@@ -6,16 +6,13 @@ from fastapi.responses import JSONResponse
 
 from app import security, stripe_billing
 from app.models import CheckoutRequest, SyncRequest, BetaRedeemRequest
-from app.routes._shared import rate_limiter, FIREBASE_PROJECT_ID
+from app.routes._shared import rate_limiter, FIREBASE_PROJECT_ID, require_auth as _require_auth_base
 
 router = APIRouter()
 
 
 def _require_auth(authorization: str | None) -> str:
-    uid = security.verify_firebase_token(authorization, FIREBASE_PROJECT_ID)
-    if not uid:
-        raise HTTPException(401, "認証が必要です。")
-    return uid
+    return _require_auth_base(authorization, FIREBASE_PROJECT_ID)
 
 
 @router.post("/stripe/checkout")

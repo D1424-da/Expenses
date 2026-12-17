@@ -236,6 +236,56 @@ DOM に入る。
 前に呼ばれると undefined になって整形されない生の Markdown が出る、
 という沈黙する劣化が起きていた。
 
+### 夫婦世帯の共有（Stage 1: バックエンドのみ）
+
+`app/household.py` が本体。課金モデルは**「世帯で1契約」**
+（オーナー＝契約者が招待し、パートナーは自分の契約を持たない）。
+
+- `households/{householdId}`（`ownerUid` / `members` / `inviteCode` /
+  `inviteCodeExpiresAt`）と `users/{uid}/settings/household`（自分の
+  所属先ポインタ）はどちらも**クライアントから書き込み不可**
+  （`firestore.rules`、`allow write: if false`）。招待コードが正しい
+  ときだけ `members` に自分を足せる、という条件分岐をルールだけで
+  安全に書くのは難しく、直接書き込みを許すと他人の世帯に自分の
+  UIDを紛れ込ませて他人の家計簿を読めてしまう。作成・招待・参加・
+  脱退・除名はすべて Admin SDK（このファイル）経由のみ。
+- `users/{userId}/settings/{settingId}` の汎用ルールは `settingId`
+  が `subscription` と `household` の両方を除外している。Firestore は
+  ルールを OR で評価するため、専用の `match` で `allow write: if false`
+  を書いても、汎用ルール側で許可されていれば書き込めてしまう
+  （`subscription` のときに踏んだのと同じ落とし穴）。
+- **オーナー（契約者）は脱退できない。** `members` からオーナーが
+  居なくなると、`isHouseholdMember()` がオーナー自身の読み取りも
+  拒否するようになり、本人を含め誰も `households/{id}` を読めなく
+  なる。パートナーを外すのはオーナーの `remove_member` のみで、
+  パートナー自身が抜けるのは `leave`（オーナーには使えない）。
+- 招待コードは8桁・紛らわしい文字（0/O, 1/I）を除いた英数字、
+  24時間で失効、発行し直すと前のコードは無効になる。参加の試行は
+  既存の `BETA_CODES` と同じ考え方でレート制限する。
+- **フロント側のデータ参照先切り替え（Stage 2）は未着手。**
+  `users/{uid}/expenses` などを世帯参加時に `households/{id}/...` へ
+  向け替える作業は、影響範囲が大きいため別PRに分けてある。この
+  Stage 1 の時点では世帯に参加しても家計簿・献立・レシピの実データは
+  まだ従来どおり個人パスのまま。
+
+### is_premium と require_auth は重複させない
+
+`app/stripe_billing.py::is_premium()` がプレミアム判定の正。以前は
+`app/routes/admin.py` にほぼ同じ判定式が複製されていた
+（`static/stripe-billing.js` の `isPremium()` との二重管理に加えて
+三重管理になりかけていた）。`admin.py` は
+`from app.stripe_billing import is_premium as _is_premium` で
+re-export して使う。
+
+認証ヘルパーも同様に、`app/routes/stripe_routes.py` 専用だった
+`_require_auth` を `app/routes/_shared.py::require_auth()` に移した
+（`household.py` も使うため、3つ目の複製を作らないように先に移した）。
+`FIREBASE_PROJECT_ID` は各ルーターが自分の名前空間に import している
+（`tests/test_integration.py` などが `app.routes.xxx.FIREBASE_PROJECT_ID`
+を直接 monkeypatch するため）ので、`require_auth(authorization, project_id)`
+は project_id を呼び出し元から明示的に受け取る——`_shared` 内の値を
+直接参照すると、ルーター側の値を monkeypatch してもテストに反映されない。
+
 ### 課金状態は webhook だけに頼らない
 
 Firestore の `currentPeriodEnd` を更新できるのは、**決済直後の
@@ -555,6 +605,27 @@ CTAクリックは位置別に `cta_click` イベントを送る。計測は
 （UptimeRobot・cron-job.org など）を使うこと。
 
 定期実行を足すときは **実行回数 × 1分** で見積もること。
+
+### CI の Python / Java / firebase-tools はバージョンを固定する
+
+2026-12、GitHub Actions の `ubuntu-latest` イメージが上がったタイミングで
+`actions/setup-python@v5` の `python-version: "3.11.9"`（パッチ番号まで固定）
+が「新しいイメージ向けのビルドが無い」で落ちた。**マイナーバージョンだけ
+固定する**（`"3.11"`）。`test.yml` / `secret-scan.yml` / `lighthouse.yml`
+の3箇所が同じ値だったので、直すときは3つとも見ること。
+
+同時に、`test-rules.yml` / `deploy-firestore-rules.yml` の
+`npm install -g firebase-tools`（**バージョン無指定**）が、firebase-tools
+側の新しいメジャーバージョンがより新しい Java を要求するようになったことで
+落ちた（14.x は Java 21 以上必須、最新版はさらに Java 25 以上必須）。
+`setup-java` 側は `java-version: "17"` のまま固定されていたため、
+「無指定の依存が上がる」「固定した依存が古いまま」の組み合わせで壊れる、
+という Render の無料プランとは別種の依存ドリフト事故だった。
+
+**対処**: `firebase-tools@14` とバージョンを固定し、`setup-java` を
+`"21"` に上げて揃えた。無指定インストールは今後も同じ理由で壊れうるので、
+`firebase-tools` のメジャーバージョンを上げるときは `setup-java` の
+バージョンも一緒に確認すること。
 
 ### JS/CSS のデプロイ反映は最大1時間かかる
 

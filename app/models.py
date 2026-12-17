@@ -34,3 +34,11 @@ class SyncRequest(BaseModel):
 
 class BetaRedeemRequest(BaseModel):
     code: str = Field(..., max_length=50)
+
+
+class HouseholdJoinRequest(BaseModel):
+    code: str = Field(..., max_length=20)
+
+
+class HouseholdRemoveRequest(BaseModel):
+    target_uid: str = Field(..., max_length=128)

@@ -19,7 +19,7 @@ from fastapi.responses import Response
 
 from app import debug_storage, security
 from app.routes._shared import FIREBASE_PROJECT_ID
-from app.stripe_billing import _get_firestore
+from app.stripe_billing import _get_firestore, is_premium as _is_premium
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -137,23 +137,6 @@ def download_debug_receipt(
         media_type=media_type,
         headers={"Cache-Control": "private, max-age=600"},
     )
-
-
-def _is_premium(sub: dict | None) -> bool:
-    """プレミアム判定。static/stripe-billing.js の isPremium() と必ず同じ結果になるよう
-    そちらの判定式をそのまま移植している。ロジックがずれると、管理画面が「無料」と
-    出しているユーザーがアプリ側では課金中（またはその逆）という食い違いが起きる。
-    """
-    if not sub:
-        return False
-    if sub.get("plan") == "beta" and sub.get("status") == "active":
-        return True
-    if sub.get("status") != "active":
-        return False
-    end = sub.get("currentPeriodEnd")
-    if isinstance(end, (int, float)) and end > 0 and end < time.time():
-        return False
-    return True
 
 
 @router.get("/admin/users")

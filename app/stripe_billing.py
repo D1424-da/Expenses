@@ -67,6 +67,26 @@ def _get_firestore():
     raise HTTPException(503, "サブスクリプション機能が設定されていません。")
 
 
+def is_premium(sub: dict | None) -> bool:
+    """プレミアム判定。static/stripe-billing.js の isPremium() と必ず同じ結果になるよう
+    そちらの判定式をそのまま移植している。ロジックがずれると、画面ごとに「無料」と
+    「課金中」が食い違う。
+
+    ここ（サブスクリプション本体を持つモジュール）を正とし、admin.py・household.py は
+    ここから import する。判定式を複数箇所で書き直さないこと。
+    """
+    if not sub:
+        return False
+    if sub.get("plan") == "beta" and sub.get("status") == "active":
+        return True
+    if sub.get("status") != "active":
+        return False
+    end = sub.get("currentPeriodEnd")
+    if isinstance(end, (int, float)) and end > 0 and end < time.time():
+        return False
+    return True
+
+
 def _mask_email(email: str | None) -> str:
     """ログ用にメールアドレスを伏せる（本人特定は uid で足りるため）。"""
     if not email or "@" not in email:
