@@ -91,16 +91,40 @@ service cloud.firestore {
     // すべて Admin SDK（app/household.py）経由のみで、クライアントからの
     // 直接書き込みは常に拒否する。他人の世帯に自分のuidを紛れ込ませる
     // 改ざんを防ぐため。読み取りだけメンバーに許可する。
-    //
-    // 既存の users/{uid}/expenses 等はまだ参照していない（フロント側の
-    // 参照先切り替えは別PRで対応する、CLAUDE.md参照）。
     function isHouseholdMember(householdId) {
       let h = get(/databases/$(database)/documents/households/$(householdId)).data;
       return request.auth != null && h.members.hasAny([request.auth.uid]);
     }
+    // 「世帯で1契約」なので、書き込み可否は世帯のオーナー（契約者）の
+    // サブスクリプションで判定する。パートナー自身は契約を持たない。
+    function householdOwnerUid(householdId) {
+      return get(/databases/$(database)/documents/households/$(householdId)).data.ownerUid;
+    }
+    function canWriteHousehold(householdId) {
+      return isHouseholdMember(householdId) && isPremium(householdOwnerUid(householdId));
+    }
     match /households/{householdId} {
       allow read: if isHouseholdMember(householdId);
       allow write: if false;
+
+      // 以下は users/{uid}/... と同じ検証関数を再利用する
+      // （validExpense 等は上で定義済み）。
+      match /expenses/{expenseId} {
+        allow read, delete: if isHouseholdMember(householdId);
+        allow create, update: if canWriteHousehold(householdId) && validExpense(request.resource.data);
+      }
+      match /settings/{settingId} {
+        allow read: if isHouseholdMember(householdId);
+        allow write: if isHouseholdMember(householdId) && validSetting(request.resource.data);
+      }
+      match /mealPlans/{mealId} {
+        allow read, delete: if isHouseholdMember(householdId);
+        allow create, update: if isHouseholdMember(householdId) && validMealPlan(request.resource.data);
+      }
+      match /savedRecipes/{recipeId} {
+        allow read, delete: if isHouseholdMember(householdId);
+        allow create, update: if isHouseholdMember(householdId) && validRecipe(request.resource.data);
+      }
     }
 
     // 自分が今どの世帯に属しているかのポインタ。これも Admin SDK のみが書く。

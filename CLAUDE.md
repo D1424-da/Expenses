@@ -236,19 +236,21 @@ DOM に入る。
 前に呼ばれると undefined になって整形されない生の Markdown が出る、
 という沈黙する劣化が起きていた。
 
-### 夫婦世帯の共有（Stage 1: バックエンドのみ）
+### 夫婦世帯の共有
 
-`app/household.py` が本体。課金モデルは**「世帯で1契約」**
-（オーナー＝契約者が招待し、パートナーは自分の契約を持たない）。
+`app/household.py`（バックエンド）と `static/household.js`（フロント）が本体。
+課金モデルは**「世帯で1契約」**（オーナー＝契約者が招待し、パートナーは
+自分の契約を持たない）。
 
 - `households/{householdId}`（`ownerUid` / `members` / `inviteCode` /
   `inviteCodeExpiresAt`）と `users/{uid}/settings/household`（自分の
-  所属先ポインタ）はどちらも**クライアントから書き込み不可**
+  所属先ポインタ）はどちらも**クライアントから直接書き込み不可**
   （`firestore.rules`、`allow write: if false`）。招待コードが正しい
   ときだけ `members` に自分を足せる、という条件分岐をルールだけで
   安全に書くのは難しく、直接書き込みを許すと他人の世帯に自分の
   UIDを紛れ込ませて他人の家計簿を読めてしまう。作成・招待・参加・
-  脱退・除名はすべて Admin SDK（このファイル）経由のみ。
+  脱退・除名はすべて Admin SDK（`app/household.py`、`/api/household/*`）
+  経由のみ。
 - `users/{userId}/settings/{settingId}` の汎用ルールは `settingId`
   が `subscription` と `household` の両方を除外している。Firestore は
   ルールを OR で評価するため、専用の `match` で `allow write: if false`
@@ -262,11 +264,26 @@ DOM に入る。
 - 招待コードは8桁・紛らわしい文字（0/O, 1/I）を除いた英数字、
   24時間で失効、発行し直すと前のコードは無効になる。参加の試行は
   既存の `BETA_CODES` と同じ考え方でレート制限する。
-- **フロント側のデータ参照先切り替え（Stage 2）は未着手。**
-  `users/{uid}/expenses` などを世帯参加時に `households/{id}/...` へ
-  向け替える作業は、影響範囲が大きいため別PRに分けてある。この
-  Stage 1 の時点では世帯に参加しても家計簿・献立・レシピの実データは
-  まだ従来どおり個人パスのまま。
+- `households/{id}/expenses` 等の書き込み可否（`canWriteHousehold()`）は
+  **オーナーのサブスクリプションで判定する。** パートナー自身は契約を
+  持たないため、`isPremium(householdOwnerUid(...))` のようにオーナーの
+  uidへ読み替える。パートナーの uid で `isPremium()` を呼ぶ既存の書き方を
+  そのまま流用すると、常に無料会員扱いになり書き込みできない。
+- **フロント側の参照先切り替えは `db-paths.js` の `dbSetHousehold()` に
+  一本化してある。** `firestore-data.js` / `budget-view.js` /
+  `shopping-list.js` / `meal-plan.js` / `saved-recipes.js` / `expense-form.js`
+  はすべて `dbBase()` を呼ぶだけで、世帯参加の有無をそれぞれ判定しない。
+  `static/app.js` の `setupApp()` が、他の Firestore 購読
+  （`loadBudget`・`startShoppingSync`・`subscribeMonth` 等）より**前**に
+  `household.js` の `refreshHouseholdView()` を待ってから続ける
+  ——順序を逆にすると、世帯参加直後の最初の1回だけ個人パスの
+  古いデータを見てしまう。
+- `household.js` の API エラーは `ui-feedback.js` の `showError()` を
+  通さず `err.message` をそのまま出す。`app/household.py` の
+  `HTTPException.detail` は既に利用者向けの日本語で返っているため
+  （`toUserMessage()` は Firebase/fetch の内部エラー翻訳が役目で、
+  素通しすると逆に意味が変わる）。fetch 自体の失敗（オフライン等）だけ
+  `showError()` に任せる。
 
 ### is_premium と require_auth は重複させない
 

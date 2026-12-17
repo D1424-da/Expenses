@@ -51,6 +51,7 @@ import {
   initBilling, startBillingSync, stopBillingSync, ensureTrial,
   checkGate, renderUsageBar, isPremium, openPortal, premiumExpiryLabel,
 } from "./stripe-billing.js";
+import { initHousehold, refreshHouseholdView } from "./household.js";
 
 window.addEventListener("error", (e) => logErr("未捕捉エラー:", e.message, e.filename, e.lineno));
 window.addEventListener("unhandledrejection", (e) => logErr("未処理のPromise拒否:", e.reason));
@@ -186,6 +187,10 @@ async function setupApp(user) {
   if (_setupRunning) return;
   _setupRunning = true;
   dbSetUser(user.uid);
+  // 他の Firestore 購読（loadBudget・startShoppingSync 等）より先に
+  // 世帯への参加状態を確定させる。後にすると、世帯参加直後の最初の
+  // 1回だけ個人パスの古いデータを見てしまう。
+  await refreshHouseholdView();
 
   if (!appInitialized) {
     // カテゴリ選択肢を生成
@@ -234,6 +239,7 @@ async function setupApp(user) {
     initShoppingList({ db, getUser: () => state.currentUser });
     initMealPlan({ db, getUser: () => state.currentUser });
     initBilling({ db, getUser: () => state.currentUser, onSubChange: () => renderSummary() });
+    initHousehold({ getUser: () => state.currentUser, getIsPremium: isPremium });
 
     // アカウントモーダル
     // アップグレードCTAボタン（無料ユーザーのみtopbarに表示）
@@ -253,6 +259,8 @@ async function setupApp(user) {
       // topbarのアップグレードCTA：無料ユーザーのみ表示
       if (_upgradeCta) _upgradeCta.hidden = premium;
       openModal("account-modal");
+      // 他端末での招待・脱退・除名を拾うため、開くたびに取り直す。
+      refreshHouseholdView();
     };
     $("account-close").onclick      = () => closeModal("account-modal");
     $("account-upgrade-btn").onclick = () => { closeModal("account-modal"); openModal("upgrade-modal"); };
