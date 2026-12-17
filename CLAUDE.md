@@ -606,6 +606,27 @@ CTAクリックは位置別に `cta_click` イベントを送る。計測は
 
 定期実行を足すときは **実行回数 × 1分** で見積もること。
 
+### CI の Python / Java / firebase-tools はバージョンを固定する
+
+2026-12、GitHub Actions の `ubuntu-latest` イメージが上がったタイミングで
+`actions/setup-python@v5` の `python-version: "3.11.9"`（パッチ番号まで固定）
+が「新しいイメージ向けのビルドが無い」で落ちた。**マイナーバージョンだけ
+固定する**（`"3.11"`）。`test.yml` / `secret-scan.yml` / `lighthouse.yml`
+の3箇所が同じ値だったので、直すときは3つとも見ること。
+
+同時に、`test-rules.yml` / `deploy-firestore-rules.yml` の
+`npm install -g firebase-tools`（**バージョン無指定**）が、firebase-tools
+側の新しいメジャーバージョンがより新しい Java を要求するようになったことで
+落ちた（14.x は Java 21 以上必須、最新版はさらに Java 25 以上必須）。
+`setup-java` 側は `java-version: "17"` のまま固定されていたため、
+「無指定の依存が上がる」「固定した依存が古いまま」の組み合わせで壊れる、
+という Render の無料プランとは別種の依存ドリフト事故だった。
+
+**対処**: `firebase-tools@14` とバージョンを固定し、`setup-java` を
+`"21"` に上げて揃えた。無指定インストールは今後も同じ理由で壊れうるので、
+`firebase-tools` のメジャーバージョンを上げるときは `setup-java` の
+バージョンも一緒に確認すること。
+
 ### JS/CSS のデプロイ反映は最大1時間かかる
 
 `firebase.json` の `**/*.@(js|css)` は `public, max-age=3600`。
