@@ -2106,6 +2106,66 @@ a.pcnav-blog { margin-left: auto; color: var(--sage); }
   color: var(--ink-2);
   border: 1px solid var(--border);
 }
+/* ===== 世帯共有（アカウントモーダル内） ================================ */
+.household-section { padding-top: 4px; }
+.household-box {
+  background: var(--stone);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.household-desc {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.household-members { margin-bottom: 10px; }
+.household-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--card);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+.household-remove-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink-sub);
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.household-empty {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+.household-invite-code-wrap {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border-radius: 8px;
+  text-align: center;
+}
+.household-invite-code-wrap strong {
+  font-size: 1.3rem;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+.household-invite-expiry {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+
 /* ログアウトは解約と結果が大きく違うので、同じ見た目で隣り合わせにしない。
    区切り線で離し、ボタンではなく文字リンクに落とす。 */
 .account-divider {

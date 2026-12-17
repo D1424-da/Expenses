@@ -442,6 +442,92 @@ describe("households", () => {
 });
 
 // ---------------------------------------------------------------------------
+// households/{id}/expenses 等 — 世帯での書き込みはオーナーの契約で判定
+// ---------------------------------------------------------------------------
+
+describe("households/{id}/expenses — オーナーの契約で判定", () => {
+  const household1 = {
+    ownerUid: "user1",
+    members: ["user1", "user2"],
+    inviteCode: null,
+    inviteCodeExpiresAt: null,
+  };
+
+  test("オーナーが有効な契約を持っていればパートナーも create できる", async () => {
+    await setHousehold("hh1", household1);
+    await setSubscription("user1", activeSub);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "households/hh1/expenses/exp1"), validExpense)
+    );
+  });
+
+  test("オーナーの契約が切れていればパートナーは create できない", async () => {
+    await setHousehold("hh1", household1);
+    await setSubscription("user1", expiredSub);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertFails(
+      setDoc(doc(db, "households/hh1/expenses/exp1"), validExpense)
+    );
+  });
+
+  test("パートナー自身の契約が無くても、オーナーが有効なら create できる", async () => {
+    await setHousehold("hh1", household1);
+    await setSubscription("user1", activeSub);
+    // user2（パートナー）は settings/subscription を持たない。
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "households/hh1/expenses/exp1"), validExpense)
+    );
+  });
+
+  test("メンバーでなければ read も create もできない", async () => {
+    await setHousehold("hh1", household1);
+    await setSubscription("user1", activeSub);
+    const db = testEnv.authenticatedContext("user3").firestore();
+    await assertFails(getDoc(doc(db, "households/hh1/expenses/exp1")));
+    await assertFails(
+      setDoc(doc(db, "households/hh1/expenses/exp1"), validExpense)
+    );
+  });
+
+  test("不正な amount は拒否される", async () => {
+    await setHousehold("hh1", household1);
+    await setSubscription("user1", activeSub);
+    const db = testEnv.authenticatedContext("user1").firestore();
+    await assertFails(
+      setDoc(doc(db, "households/hh1/expenses/exp1"), { ...validExpense, amount: -1 })
+    );
+  });
+
+  test("settings はメンバーなら書き込める（subscription は別管理のため無関係）", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "households/hh1/settings/budget"), { food: 30000 })
+    );
+  });
+
+  test("mealPlans はメンバーなら書き込める", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "households/hh1/mealPlans/2026-08-08"), { date: "2026-08-08", 夕食: "カレー" })
+    );
+  });
+
+  test("savedRecipes はメンバーなら書き込める", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "households/hh1/savedRecipes/r1"), {
+        title: "カレー", markdown: "## 材料",
+      })
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // settings/household — 自分がどの世帯に属しているかのポインタ
 // ---------------------------------------------------------------------------
 

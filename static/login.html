@@ -654,6 +654,40 @@
               <p class="account-portal-hint">Stripe の管理ページへ移動します。解約・領収書の確認ができます。</p>
             </div>
           </div>
+          <!-- 世帯共有。課金は「世帯で1契約」——招待された側は自分の契約を
+               持たず、プレミアム会員（契約者）だけが世帯を作成できる。 -->
+          <hr class="account-divider" />
+          <div class="household-section">
+            <div class="account-plan-label">世帯を共有</div>
+
+            <div id="household-none" class="household-box">
+              <p class="household-desc">プレミアム会員は、世帯を作ってパートナーを無料で招待できます。</p>
+              <button id="household-create-btn" class="account-action-btn account-action-btn--ghost" type="button">世帯を作る</button>
+              <div class="beta-code-section">
+                <p class="beta-code-label">招待コードをお持ちの方</p>
+                <div class="beta-code-row">
+                  <input type="text" id="household-join-input" placeholder="招待コードを入力" maxlength="20" autocomplete="off" aria-label="世帯の招待コード" />
+                  <button id="household-join-btn" type="button">参加</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="household-owner" class="household-box" hidden>
+              <p class="household-desc">パートナーと家計簿・献立を共有しています。</p>
+              <div id="household-members" class="household-members"></div>
+              <button id="household-invite-btn" class="account-action-btn account-action-btn--ghost" type="button">招待コードを発行する</button>
+              <div id="household-invite-code-wrap" class="household-invite-code-wrap" hidden>
+                <p>招待コード: <strong id="household-invite-code"></strong></p>
+                <p id="household-invite-expiry" class="household-invite-expiry"></p>
+              </div>
+            </div>
+
+            <div id="household-member" class="household-box" hidden>
+              <p class="household-desc">契約者の世帯に参加し、家計簿・献立を共有しています。</p>
+              <button id="household-leave-btn" class="account-action-btn account-action-btn--ghost" type="button">世帯から脱退する</button>
+            </div>
+          </div>
+
           <!-- ログアウトは解約と結果が大きく違う。同じ見た目で隣り合わせに
                しない（区切り線で離し、文字リンクに落とす）。 -->
           <hr class="account-divider" />

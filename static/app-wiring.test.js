@@ -308,3 +308,28 @@ describe("スマホの下部まわり", () => {
     expect(Number(m[1])).toBeGreaterThanOrEqual(132);
   });
 });
+
+describe("夫婦世帯の共有 — 向け先切り替えの順序", () => {
+  const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  it("refreshHouseholdView は loadBudget・startShoppingSync より前に待っている", () => {
+    // 順序を逆にすると、世帯参加直後の最初の1回だけ個人パスの
+    // 古いデータを見てしまう（CLAUDE.md「夫婦世帯の共有」参照）。
+    const setupFn = app.slice(
+      app.indexOf("async function setupApp"),
+      app.indexOf("function teardownApp")
+    );
+    const refreshIdx = setupFn.indexOf("await refreshHouseholdView()");
+    const budgetIdx  = setupFn.indexOf("await loadBudget()");
+    const shoppingIdx = setupFn.indexOf("startShoppingSync()");
+    expect(refreshIdx).toBeGreaterThan(-1);
+    expect(refreshIdx).toBeLessThan(budgetIdx);
+    expect(refreshIdx).toBeLessThan(shoppingIdx);
+  });
+
+  it("initHousehold に getIsPremium を渡している", () => {
+    const args = initArgs("initHousehold");
+    expect(args, "initHousehold( の呼び出しが見つからない").not.toBeNull();
+    expect(args).toMatch(/getIsPremium\s*:/);
+  });
+});
