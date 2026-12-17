@@ -55,7 +55,8 @@ service cloud.firestore {
     }
     match /users/{userId}/settings/{settingId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && settingId != "subscription" && validSetting(request.resource.data);
+      allow write: if isOwner(userId) && settingId != "subscription" && settingId != "household"
+        && validSetting(request.resource.data);
     }
 
     // 週間献立（カレンダー表示用）。ドキュメントIDは日付（YYYY-MM-DD）。
@@ -84,6 +85,28 @@ service cloud.firestore {
     match /users/{userId}/savedRecipes/{recipeId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if isOwner(userId) && validRecipe(request.resource.data);
+    }
+
+    // 夫婦世帯（households/{householdId}）。作成・招待・加入・脱退は
+    // すべて Admin SDK（app/household.py）経由のみで、クライアントからの
+    // 直接書き込みは常に拒否する。他人の世帯に自分のuidを紛れ込ませる
+    // 改ざんを防ぐため。読み取りだけメンバーに許可する。
+    //
+    // 既存の users/{uid}/expenses 等はまだ参照していない（フロント側の
+    // 参照先切り替えは別PRで対応する、CLAUDE.md参照）。
+    function isHouseholdMember(householdId) {
+      let h = get(/databases/$(database)/documents/households/$(householdId)).data;
+      return request.auth != null && h.members.hasAny([request.auth.uid]);
+    }
+    match /households/{householdId} {
+      allow read: if isHouseholdMember(householdId);
+      allow write: if false;
+    }
+
+    // 自分が今どの世帯に属しているかのポインタ。これも Admin SDK のみが書く。
+    match /users/{userId}/settings/household {
+      allow read: if isOwner(userId);
+      allow write: if false;
     }
   }
 }

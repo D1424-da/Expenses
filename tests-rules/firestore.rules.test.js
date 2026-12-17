@@ -385,3 +385,91 @@ describe("savedRecipes", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// households — 夫婦世帯の共有（作成・招待・加入はすべて Admin SDK のみ）
+// ---------------------------------------------------------------------------
+
+async function setHousehold(householdId, data) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `households/${householdId}`), data);
+  });
+}
+
+describe("households", () => {
+  const household1 = {
+    ownerUid: "user1",
+    members: ["user1", "user2"],
+    inviteCode: null,
+    inviteCodeExpiresAt: null,
+  };
+
+  test("メンバーは read できる", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertSucceeds(getDoc(doc(db, "households/hh1")));
+  });
+
+  test("メンバーでないユーザーは read できない", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user3").firestore();
+    await assertFails(getDoc(doc(db, "households/hh1")));
+  });
+
+  test("未認証では read できない", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, "households/hh1")));
+  });
+
+  test("オーナーでもクライアントから write できない", async () => {
+    await setHousehold("hh1", household1);
+    const db = testEnv.authenticatedContext("user1").firestore();
+    await assertFails(
+      updateDoc(doc(db, "households/hh1"), { members: ["user1", "user2", "user3"] })
+    );
+  });
+
+  test("クライアントから新規 households を create できない", async () => {
+    const db = testEnv.authenticatedContext("user1").firestore();
+    await assertFails(
+      setDoc(doc(db, "households/hh2"), {
+        ownerUid: "user1",
+        members: ["user1"],
+      })
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// settings/household — 自分がどの世帯に属しているかのポインタ
+// ---------------------------------------------------------------------------
+
+describe("settings/household", () => {
+  test("本人は read できる", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/user1/settings/household"), {
+        householdId: "hh1",
+      });
+    });
+    const db = testEnv.authenticatedContext("user1").firestore();
+    await assertSucceeds(getDoc(doc(db, "users/user1/settings/household")));
+  });
+
+  test("他ユーザーは read できない", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/user1/settings/household"), {
+        householdId: "hh1",
+      });
+    });
+    const db = testEnv.authenticatedContext("user2").firestore();
+    await assertFails(getDoc(doc(db, "users/user1/settings/household")));
+  });
+
+  test("本人でもクライアントから write できない", async () => {
+    const db = testEnv.authenticatedContext("user1").firestore();
+    await assertFails(
+      setDoc(doc(db, "users/user1/settings/household"), { householdId: "hh1" })
+    );
+  });
+});

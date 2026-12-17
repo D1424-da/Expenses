@@ -236,6 +236,56 @@ DOM に入る。
 前に呼ばれると undefined になって整形されない生の Markdown が出る、
 という沈黙する劣化が起きていた。
 
+### 夫婦世帯の共有（Stage 1: バックエンドのみ）
+
+`app/household.py` が本体。課金モデルは**「世帯で1契約」**
+（オーナー＝契約者が招待し、パートナーは自分の契約を持たない）。
+
+- `households/{householdId}`（`ownerUid` / `members` / `inviteCode` /
+  `inviteCodeExpiresAt`）と `users/{uid}/settings/household`（自分の
+  所属先ポインタ）はどちらも**クライアントから書き込み不可**
+  （`firestore.rules`、`allow write: if false`）。招待コードが正しい
+  ときだけ `members` に自分を足せる、という条件分岐をルールだけで
+  安全に書くのは難しく、直接書き込みを許すと他人の世帯に自分の
+  UIDを紛れ込ませて他人の家計簿を読めてしまう。作成・招待・参加・
+  脱退・除名はすべて Admin SDK（このファイル）経由のみ。
+- `users/{userId}/settings/{settingId}` の汎用ルールは `settingId`
+  が `subscription` と `household` の両方を除外している。Firestore は
+  ルールを OR で評価するため、専用の `match` で `allow write: if false`
+  を書いても、汎用ルール側で許可されていれば書き込めてしまう
+  （`subscription` のときに踏んだのと同じ落とし穴）。
+- **オーナー（契約者）は脱退できない。** `members` からオーナーが
+  居なくなると、`isHouseholdMember()` がオーナー自身の読み取りも
+  拒否するようになり、本人を含め誰も `households/{id}` を読めなく
+  なる。パートナーを外すのはオーナーの `remove_member` のみで、
+  パートナー自身が抜けるのは `leave`（オーナーには使えない）。
+- 招待コードは8桁・紛らわしい文字（0/O, 1/I）を除いた英数字、
+  24時間で失効、発行し直すと前のコードは無効になる。参加の試行は
+  既存の `BETA_CODES` と同じ考え方でレート制限する。
+- **フロント側のデータ参照先切り替え（Stage 2）は未着手。**
+  `users/{uid}/expenses` などを世帯参加時に `households/{id}/...` へ
+  向け替える作業は、影響範囲が大きいため別PRに分けてある。この
+  Stage 1 の時点では世帯に参加しても家計簿・献立・レシピの実データは
+  まだ従来どおり個人パスのまま。
+
+### is_premium と require_auth は重複させない
+
+`app/stripe_billing.py::is_premium()` がプレミアム判定の正。以前は
+`app/routes/admin.py` にほぼ同じ判定式が複製されていた
+（`static/stripe-billing.js` の `isPremium()` との二重管理に加えて
+三重管理になりかけていた）。`admin.py` は
+`from app.stripe_billing import is_premium as _is_premium` で
+re-export して使う。
+
+認証ヘルパーも同様に、`app/routes/stripe_routes.py` 専用だった
+`_require_auth` を `app/routes/_shared.py::require_auth()` に移した
+（`household.py` も使うため、3つ目の複製を作らないように先に移した）。
+`FIREBASE_PROJECT_ID` は各ルーターが自分の名前空間に import している
+（`tests/test_integration.py` などが `app.routes.xxx.FIREBASE_PROJECT_ID`
+を直接 monkeypatch するため）ので、`require_auth(authorization, project_id)`
+は project_id を呼び出し元から明示的に受け取る——`_shared` 内の値を
+直接参照すると、ルーター側の値を monkeypatch してもテストに反映されない。
+
 ### 課金状態は webhook だけに頼らない
 
 Firestore の `currentPeriodEnd` を更新できるのは、**決済直後の
