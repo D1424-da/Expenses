@@ -190,7 +190,16 @@ async function setupApp(user) {
   // 他の Firestore 購読（loadBudget・startShoppingSync 等）より先に
   // 世帯への参加状態を確定させる。後にすると、世帯参加直後の最初の
   // 1回だけ個人パスの古いデータを見てしまう。
-  await refreshHouseholdView();
+  //
+  // ここで例外を握りつぶさずに投げると、setupApp() 全体が止まって
+  // ログインできなくなる（世帯共有は補助機能であり、個人の家計簿が
+  // 使えることの方が優先度が高い）。失敗時は個人パス（dbSetHousehold
+  // 未設定）のまま続行する。
+  try {
+    await refreshHouseholdView();
+  } catch (err) {
+    logErr("世帯状態の反映に失敗。個人の家計簿として続行します:", err.message);
+  }
 
   if (!appInitialized) {
     // カテゴリ選択肢を生成
@@ -260,7 +269,7 @@ async function setupApp(user) {
       if (_upgradeCta) _upgradeCta.hidden = premium;
       openModal("account-modal");
       // 他端末での招待・脱退・除名を拾うため、開くたびに取り直す。
-      refreshHouseholdView();
+      refreshHouseholdView().catch((err) => logErr("世帯状態の再取得に失敗:", err.message));
     };
     $("account-close").onclick      = () => closeModal("account-modal");
     $("account-upgrade-btn").onclick = () => { closeModal("account-modal"); openModal("upgrade-modal"); };

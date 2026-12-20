@@ -23,11 +23,16 @@ describe("household.js が参照するDOM要素", () => {
 
 describe("household.js の結線", () => {
   it("3つのボタンと招待コード入力のEnterキーを結線している", () => {
-    expect(src).toMatch(/household-create-btn"\)\.onclick\s*=\s*_createHousehold/);
-    expect(src).toMatch(/household-join-btn"\)\.onclick\s*=\s*_join/);
-    expect(src).toMatch(/household-invite-btn"\)\.onclick\s*=\s*_invite/);
-    expect(src).toMatch(/household-leave-btn"\)\.onclick/);
-    expect(src).toMatch(/household-join-input"\)\.addEventListener\("keydown"/);
+    // DOM要素の有無を確認してから結線するため、$("...") への直接代入ではなく
+    // 変数（createBtn 等）経由になっている（要素が無いときに例外で
+    // ログインを止めないための防御。下の「結線をスキップします」参照）。
+    const initFn = src.slice(src.indexOf("export async function initHousehold"));
+    expect(initFn).toMatch(/createBtn\.onclick\s*=\s*_createHousehold/);
+    expect(initFn).toMatch(/joinBtn\.onclick\s*=\s*_join/);
+    expect(initFn).toMatch(/inviteBtn\.onclick\s*=\s*_invite/);
+    expect(initFn).toMatch(/leaveBtn\.onclick\s*=/);
+    expect(initFn).toMatch(/joinInput\.addEventListener\("keydown"/);
+    expect(initFn, "要素欠落時に結線をスキップするガードが無い").toMatch(/結線をスキップします/);
   });
 
   it("脱退ボタンは confirm() を経由する（押し間違いで即脱退しない）", () => {
@@ -48,6 +53,19 @@ describe("household.js の結線", () => {
     // app/household.py の HTTPException.detail は既に利用者向けの日本語。
     // showError() 経由にすると toUserMessage() の一般文言に潰されてしまう。
     expect(src).toMatch(/showToast\(err\.message \|\| fallback, "error"\)/);
+  });
+
+  it("_render は必須DOM要素が無ければ例外を投げずに抜ける", () => {
+    // キャッシュが古い端末で household-none 等が存在しない場合に
+    // ここで投げると、呼び出し元を伝ってログイン処理自体が止まる。
+    const renderFn = src.slice(src.indexOf("function _render("), src.indexOf("async function _refresh"));
+    expect(renderFn).toMatch(/if \(!noneEl \|\| !ownerEl \|\| !memberEl\) \{/);
+    expect(renderFn).toMatch(/return;/);
+  });
+
+  it("_refresh は _render の例外を握りつぶす（最後の砦）", () => {
+    const refreshFn = src.slice(src.indexOf("async function _refresh"), src.indexOf("export async function initHousehold"));
+    expect(refreshFn).toMatch(/try \{\s*_render\(\);\s*\} catch/);
   });
 
   it("作成ボタンはプレミアム会員でなければAPIを呼ばない", () => {

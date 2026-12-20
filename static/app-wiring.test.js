@@ -311,14 +311,14 @@ describe("スマホの下部まわり", () => {
 
 describe("夫婦世帯の共有 — 向け先切り替えの順序", () => {
   const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const setupFn = app.slice(
+    app.indexOf("async function setupApp"),
+    app.indexOf("function teardownApp")
+  );
 
   it("refreshHouseholdView は loadBudget・startShoppingSync より前に待っている", () => {
     // 順序を逆にすると、世帯参加直後の最初の1回だけ個人パスの
     // 古いデータを見てしまう（CLAUDE.md「夫婦世帯の共有」参照）。
-    const setupFn = app.slice(
-      app.indexOf("async function setupApp"),
-      app.indexOf("function teardownApp")
-    );
     const refreshIdx = setupFn.indexOf("await refreshHouseholdView()");
     const budgetIdx  = setupFn.indexOf("await loadBudget()");
     const shoppingIdx = setupFn.indexOf("startShoppingSync()");
@@ -331,5 +331,18 @@ describe("夫婦世帯の共有 — 向け先切り替えの順序", () => {
     const args = initArgs("initHousehold");
     expect(args, "initHousehold( の呼び出しが見つからない").not.toBeNull();
     expect(args).toMatch(/getIsPremium\s*:/);
+  });
+
+  it("refreshHouseholdView の失敗はログインを止めない（try/catchで囲む）", () => {
+    // デプロイ直後にキャッシュが古い端末があると household.js 側の描画が
+    // 例外を投げうる。ここが裸の await だと setupApp() 全体が止まり、
+    // ログインできなくなる事故が実際に起きた（2026-12）。
+    const refreshIdx = setupFn.indexOf("await refreshHouseholdView()");
+    const tryIdx   = setupFn.lastIndexOf("try {", refreshIdx);
+    const catchIdx = setupFn.indexOf("catch", refreshIdx);
+    expect(tryIdx, "try で囲まれていない").toBeGreaterThan(-1);
+    expect(catchIdx, "catch が無い").toBeGreaterThan(refreshIdx);
+    // try と catch の間に他の大きな処理が挟まっていない（直後であること）
+    expect(catchIdx - refreshIdx).toBeLessThan(80);
   });
 });
