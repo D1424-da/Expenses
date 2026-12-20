@@ -113,28 +113,47 @@ async function _removeMember(targetUid) {
 
 function _renderInviteCode(code, expiresAt) {
   const wrap = $("household-invite-code-wrap");
-  if (!wrap) return;
+  const codeEl = $("household-invite-code");
+  const expiryEl = $("household-invite-expiry");
+  if (!wrap || !codeEl || !expiryEl) return;
   wrap.hidden = false;
-  $("household-invite-code").textContent = code;
+  codeEl.textContent = code;
   const hours = Math.max(1, Math.round((expiresAt - Date.now() / 1000) / 3600));
-  $("household-invite-expiry").textContent = `あと約${hours}時間で失効します。`;
+  expiryEl.textContent = `あと約${hours}時間で失効します。`;
 }
 
-/** 現在の状態をもとに3つの箱（未参加／オーナー／パートナー）を出し分ける。 */
+/**
+ * 現在の状態をもとに3つの箱（未参加／オーナー／パートナー）を出し分ける。
+ *
+ * 要素の有無を必ず確認してから触ること。ここで例外を投げると、
+ * 呼び出し元の _refresh() → refreshHouseholdView() は try/catch が無いため
+ * setupApp() まで伝播し、ログイン処理そのものが止まる
+ * （デプロイ直後、SW や HTTP キャッシュが古い login.html を返している端末では
+ * この世帯UIの要素がまだ存在せず、実際にこの事故が起きた）。
+ */
 function _render() {
   const household = _status?.household ?? null;
   const uid = _getUser?.()?.uid;
 
-  $("household-none").hidden   = !!household;
-  $("household-owner").hidden  = !household || !household.isOwner;
-  $("household-member").hidden = !household || household.isOwner;
+  const noneEl   = $("household-none");
+  const ownerEl  = $("household-owner");
+  const memberEl = $("household-member");
+  if (!noneEl || !ownerEl || !memberEl) {
+    logErr("世帯UIのDOM要素が見つからない（キャッシュが古い可能性）。描画をスキップします。");
+    return;
+  }
+  noneEl.hidden   = !!household;
+  ownerEl.hidden  = !household || !household.isOwner;
+  memberEl.hidden = !household || household.isOwner;
 
   if (!household) return;
 
   if (household.isOwner) {
     const membersEl = $("household-members");
+    if (!membersEl) return;
     membersEl.innerHTML = "";
-    for (const memberUid of household.members) {
+    const members = Array.isArray(household.members) ? household.members : [];
+    for (const memberUid of members) {
       if (memberUid === uid) continue;
       const row = document.createElement("div");
       row.className = "household-member-row";
@@ -148,17 +167,24 @@ function _render() {
       row.append(label, removeBtn);
       membersEl.appendChild(row);
     }
-    if (household.members.length <= 1) {
+    if (members.length <= 1) {
       membersEl.innerHTML = '<p class="household-empty">まだパートナーがいません。招待コードを発行してください。</p>';
     }
-    $("household-invite-code-wrap").hidden = true;
+    const inviteWrap = $("household-invite-code-wrap");
+    if (inviteWrap) inviteWrap.hidden = true;
   }
 }
 
 async function _refresh() {
   await fetchHouseholdStatus();
   dbSetHousehold(currentHouseholdId());
-  _render();
+  try {
+    _render();
+  } catch (err) {
+    // 描画の失敗でログインそのものを止めないための最後の砦。
+    // dbSetHousehold は既に済んでいるのでデータの向け先は正しい。
+    logErr("世帯UIの描画に失敗:", err.message);
+  }
 }
 
 /**
@@ -172,13 +198,25 @@ export async function initHousehold({ getUser, getIsPremium }) {
   _getUser = getUser;
   _getIsPremium = getIsPremium;
 
-  $("household-create-btn").onclick = _createHousehold;
-  $("household-join-btn").onclick   = _join;
-  $("household-join-input").addEventListener("keydown", (e) => {
+  // 要素が無い（キャッシュが古いなど）場合は世帯UIの結線だけ諦める。
+  // ここで例外を投げると setupApp() 全体が止まり、ログインできなくなる。
+  const createBtn = $("household-create-btn");
+  const joinBtn   = $("household-join-btn");
+  const joinInput = $("household-join-input");
+  const inviteBtn = $("household-invite-btn");
+  const leaveBtn  = $("household-leave-btn");
+  if (!createBtn || !joinBtn || !joinInput || !inviteBtn || !leaveBtn) {
+    logErr("世帯UIのDOM要素が見つからない（キャッシュが古い可能性）。結線をスキップします。");
+    return;
+  }
+
+  createBtn.onclick = _createHousehold;
+  joinBtn.onclick   = _join;
+  joinInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); _join(); }
   });
-  $("household-invite-btn").onclick = _invite;
-  $("household-leave-btn").onclick  = () => {
+  inviteBtn.onclick = _invite;
+  leaveBtn.onclick  = () => {
     if (confirm("世帯から脱退しますか？ 以後は個人の家計簿に戻ります。")) _leave();
   };
 }

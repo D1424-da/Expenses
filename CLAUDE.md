@@ -284,6 +284,23 @@ DOM に入る。
   （`toUserMessage()` は Firebase/fetch の内部エラー翻訳が役目で、
   素通しすると逆に意味が変わる）。fetch 自体の失敗（オフライン等）だけ
   `showError()` に任せる。
+- **世帯UIのDOM要素が無いと、個人を含む全員がログインできなくなる
+  事故を実際に起こした。** `household.js` の `_render()` が
+  `$("household-owner")` 等に `.hidden = ...` を無チェックで代入していた。
+  JS/CSS は最大1時間、HTML もブラウザキャッシュにより古いままの端末が
+  あり得るため、`login.html` 側に世帯セクションが無い状態で新しい
+  `app.js` が呼ばれると `$()` が `null` を返して即 `TypeError`。これが
+  `setupApp()` 内の `await refreshHouseholdView();` を素通しで止め、
+  世帯機能とは無関係な個人の家計簿のログインまで巻き込んで落ちた
+  （「アカウントによっては」に見えたのはキャッシュ状態が端末ごとに
+  違うため）。**世帯共有は補助機能であり、個人の家計簿が使えることの
+  方が優先度が高い**という原則から、`_render()` / `initHousehold()` は
+  要素が無ければ諦めて早期 return し、`_refresh()` は `_render()` を
+  try/catch で囲み、さらに `app.js` の `setupApp()` 側でも
+  `refreshHouseholdView()` 呼び出しを try/catch で囲んである
+  （多重防御——どこか1箇所が将来また壊れても他の層で止める）。
+  新しい DOM 要素を触るコードを足すときは、キャッシュ越しの旧HTMLで
+  要素が存在しない場合を必ず考えること。
 
 ### is_premium と require_auth は重複させない
 
